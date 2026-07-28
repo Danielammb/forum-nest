@@ -1,0 +1,66 @@
+import { AppModule } from "@/infra/app.module";
+import { DatabaseModule } from "@/infra/database/database.module";
+import { PrismaService } from "@/infra/database/prisma/prisma.service";
+import { INestApplication } from "@nestjs/common";
+import { JwtService } from "@nestjs/jwt";
+import { Test } from "@nestjs/testing";
+import request from "supertest";
+import { AttachmentFactory } from "test/factories/make-attachment";
+import { StudentFactory } from "test/factories/make-student";
+
+describe("Create question [e2e]", () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  let studentFactory: StudentFactory;
+  let jwt: JwtService;
+  let attachmentFactory: AttachmentFactory;
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule, DatabaseModule],
+      providers: [StudentFactory, AttachmentFactory],
+    }).compile();
+
+    app = moduleRef.createNestApplication();
+    prisma = moduleRef.get(PrismaService);
+    studentFactory = moduleRef.get(StudentFactory);
+    jwt = moduleRef.get(JwtService);
+    attachmentFactory = moduleRef.get(AttachmentFactory);
+    await app.init();
+  });
+
+  test("[POST] /question", async () => {
+    const user = await studentFactory.makePrismaStudent();
+    const accessToken = jwt.sign({ sub: user.id.toString() });
+
+    const attachment1 = await attachmentFactory.makePrismaAttachment();
+    const attachment2 = await attachmentFactory.makePrismaAttachment();
+
+    const response = await request(app.getHttpServer())
+      .post("/question")
+      .set("Authorization", `Bearer ${accessToken}`)
+      .send({
+        title: "teste",
+        content: "conteudo",
+        attachments: [attachment1.id.toString(), attachment2.id.toString()],
+      });
+
+    expect(response.status).toBe(201);
+
+    const questionOnDatabase = await prisma.question.findFirst({
+      where: {
+        title: "teste",
+      },
+    });
+
+    expect(questionOnDatabase).toBeTruthy();
+
+    const attachmentsOnDatabase = await prisma.attachment.findMany({
+      where: {
+        questionId: questionOnDatabase?.id,
+      },
+    });
+
+    expect(attachmentsOnDatabase).toHaveLength(2);
+  });
+});
