@@ -1,0 +1,18 @@
+export abstract class ValueObject<Props> {
+  protected props: Props;
+
+  constructor(props: Props) {
+    this.props = props;
+  }
+
+  public equals(valueObject: ValueObject<Props>) {
+    if (valueObject === null || valueObject === undefined) {
+      return false;
+    }
+    if (valueObject.props === undefined) {
+      return false;
+    }
+
+    return JSON.stringify(valueObject.props) === JSON.stringify(this.props);
+  }
+}
